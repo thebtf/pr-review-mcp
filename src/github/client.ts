@@ -92,6 +92,11 @@ class CircuitBreaker {
       this.halfOpenTestInProgress = false;
       return result;
     } catch (e) {
+      // A repository-scoped denial means GitHub answered, not that it is unavailable.
+      if (e instanceof StructuredError && (e.kind === 'permission' || e.kind === 'not_found')) {
+        this.reset();
+        throw e;
+      }
       this.failures++;
       this.lastFailure = Date.now();
       this.halfOpenTestInProgress = false;

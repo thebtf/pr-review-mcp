@@ -2,10 +2,10 @@
  * PR Review Orchestrator Prompt
  *
  * Generates dynamic prompt with pre-fetched data for autonomous PR review processing.
- * Supports single PR or batch processing of all open PRs.
+ * Supports selected PR review and read-only queue discovery.
  * 
  * Usage:
- * - /pr:review                    → All PRs in current repo (infer from git)
+ * - /pr:review                    → Review the matching branch PR, or discover open PRs
  * - /pr:review 4                  → PR #4 in current repo
  * - /pr:review https://...        → PR from URL
  * - /pr:review owner/repo#123     → PR from short format
@@ -13,7 +13,7 @@
 
 import { GitHubClient } from '../github/client.js';
 import { prSummary } from '../tools/summary.js';
-import { prListPRs, type ListPRsOutput } from '../tools/list-prs.js';
+import { prListPRs } from '../tools/list-prs.js';
 import { prGetWorkStatus } from '../tools/coordination.js';
 import { CoordinationStateManager } from '../coordination/state.js';
 import { getEnvConfig, type InvokableAgentId, type ReviewMode } from '../agents/registry.js';
@@ -88,12 +88,11 @@ interface PRTarget {
   owner: string;
   repo: string;
   pr: number;
-  title?: string;
-  unresolved?: number;
 }
 
 interface PromptContext {
-  targets: PRTarget[];
+  target?: PRTarget;
+  discoveryRepository?: { owner: string; repo: string };
   currentSummary?: {
     total: number;
     resolved: number;
@@ -214,7 +213,7 @@ const ORCHESTRATOR_WORKFLOW = `
 
 **Execute ALL steps without stopping. Do NOT ask for confirmation.**
 
-**PARAMETER SUBSTITUTION:** In all tool calls below, replace \`owner\`, \`repo\`, \`pr\` with the actual values from the **Target** or **Batch** line above. They are placeholders, NOT literal strings.
+**PARAMETER SUBSTITUTION:** In all tool calls below, replace \`owner\`, \`repo\`, \`pr\` with the actual values from the **Target** line above. They are placeholders, NOT literal strings.
 
 ### ORCHESTRATOR ROLE
 
@@ -284,14 +283,6 @@ ESCAPE_CHECK -> INVOKE_AGENTS -> AWAIT_REVIEWS
 ---
 
 ## Workflow Steps
-
-### Step 0: MULTI-PR MODE (if no specific PR provided)
-\`\`\`
-pr_list_prs { owner, repo, state: "OPEN" }
-\`\`\`
-- Sort PRs by number ascending (oldest first)
-- For EACH PR: execute Steps 1-9 completely before moving to next
-- Log: "Processing PR {N} of {TOTAL}: #{PR_NUMBER}"
 
 ### Step 1: ESCAPE CHECK
 \`\`\`
@@ -526,15 +517,7 @@ export async function generateReviewPrompt(
     return generateInferRepoPrompt(context);
   }
 
-  if (context.targets.length === 0) {
-    return generateNoTargetsPrompt(args);
-  }
-
-  if (context.targets.length === 1) {
-    return generateSinglePRPrompt(context);
-  }
-
-  return generateBatchPrompt(context);
+  return context.target ? generateSinglePRPrompt(context, context.target) : generateDiscoveryPrompt(context.discoveryRepository);
 }
 
 /**
@@ -557,15 +540,7 @@ export async function generateBackgroundReviewPrompt(
     return generateInferRepoPrompt(context);
   }
 
-  if (context.targets.length === 0) {
-    return generateNoTargetsPrompt(args);
-  }
-
-  if (context.targets.length === 1) {
-    return generateSinglePRPrompt(context, false);
-  }
-
-  return generateBatchPrompt(context, false);
+  return context.target ? generateSinglePRPrompt(context, context.target, false) : generateDiscoveryPrompt(context.discoveryRepository);
 }
 
 /**
@@ -625,10 +600,9 @@ async function buildContext(
       logger.info('Auto-detected repository from git remote', { owner: detectedRepo.owner, repo: detectedRepo.repo });
     } else {
       return {
-        targets: [],
         desiredWorkers,
         envConfig,
-        inferRepo: true,
+        inferRepo: normalized.pr !== undefined,
         requestedPR: normalized.pr
       };
     }
@@ -639,13 +613,10 @@ async function buildContext(
 
   // --- Branch protection (runs BEFORE explicit PR processing) ---
   const branch = detectCurrentBranch(sessionCwd);
-  let cachedPRs: ListPRsOutput | null = null;
-
   if (branch && !isDefaultBranch(branch) && sameRepo) {
     try {
-      // Fetch PRs with pagination support to ensure we find the branch PR
-      cachedPRs = await prListPRs({ owner, repo, state: 'OPEN', limit: 100 }, client);
-      const branchPR = cachedPRs.pullRequests.find(p => p.branch === branch);
+      const prs = await prListPRs({ owner, repo, state: 'OPEN', limit: 100 }, client);
+      const branchPR = prs.pullRequests.find(p => p.branch === branch);
 
       if (branchPR) {
         // GUARD: mismatch between branch PR and explicit request (same repo only)
@@ -654,7 +625,6 @@ async function buildContext(
             branch, branchPR: branchPR.number, requestedPR: normalized.pr
           });
           return {
-            targets: [],
             desiredWorkers,
             envConfig,
             branchMismatch: { branch, branchPR: branchPR.number, requestedPR: normalized.pr }
@@ -670,10 +640,7 @@ async function buildContext(
           ]);
 
           return {
-            targets: [{
-              owner, repo, pr: branchPR.number,
-              title: branchPR.title, unresolved: summary.unresolved
-            }],
+            target: { owner, repo, pr: branchPR.number },
             currentSummary: {
               total: summary.total,
               resolved: summary.resolved,
@@ -697,7 +664,7 @@ async function buildContext(
             error: error instanceof Error ? error.message : String(error)
           });
           return {
-            targets: [{ owner, repo, pr: branchPR.number, title: branchPR.title, unresolved: branchPR.stats.reviewThreads }],
+            target: { owner, repo, pr: branchPR.number },
             desiredWorkers,
             envConfig,
             autoDetectedBranch: branch
@@ -724,10 +691,7 @@ async function buildContext(
       ]);
 
       return {
-        targets: [{
-          owner, repo,
-          pr: normalized.pr, unresolved: summary.unresolved
-        }],
+        target: { owner, repo, pr: normalized.pr },
         currentSummary: {
           total: summary.total,
           resolved: summary.resolved,
@@ -750,37 +714,14 @@ async function buildContext(
         error: error instanceof Error ? error.message : String(error)
       });
       return {
-        targets: [{ owner, repo, pr: normalized.pr }],
+        target: { owner, repo, pr: normalized.pr },
         desiredWorkers,
         envConfig
       };
     }
   }
 
-  // --- Multi-PR mode (reuse cached PRs if available) ---
-  try {
-    const prs = cachedPRs ?? await prListPRs({ owner, repo, state: 'OPEN', limit: 20 }, client);
-
-    const targets: PRTarget[] = prs.pullRequests.map(p => ({
-      owner, repo,
-      pr: p.number, title: p.title,
-      unresolved: p.stats.reviewThreads
-    }));
-
-    const withComments = targets.filter(t => (t.unresolved ?? 0) > 0);
-
-    return {
-      targets: withComments.length > 0 ? withComments : targets.slice(0, 5),
-      desiredWorkers,
-      envConfig
-    };
-  } catch (error) {
-    logger.warning('Failed to fetch open PRs for repository', {
-      owner, repo,
-      error: error instanceof Error ? error.message : String(error)
-    });
-    return { targets: [], desiredWorkers, envConfig };
-  }
+  return { desiredWorkers, envConfig, discoveryRepository: { owner, repo } };
 }
 
 /**
@@ -814,10 +755,6 @@ Cannot process **PR #${requestedPR}** — processing a different PR from a featu
 function generateInferRepoPrompt(context: PromptContext): string {
   const { desiredWorkers, envConfig, requestedPR } = context;
 
-  const prInstruction = requestedPR
-    ? `Then process PR **#${requestedPR}**.`
-    : `Then process **all open PRs** with unresolved comments.`;
-
   return `[EXECUTE IMMEDIATELY — NO DISCUSSION, NO QUESTIONS]
 
 **STEP 1: Run this command NOW:**
@@ -825,7 +762,7 @@ function generateInferRepoPrompt(context: PromptContext): string {
 git remote get-url origin
 \`\`\`
 
-Parse result → extract owner/repo → ${prInstruction}
+Parse result → extract owner/repo → process PR **#${requestedPR}**.
 
 ---
 
@@ -836,37 +773,22 @@ Config: agents=${envConfig.agents.join(',')} | mode=${envConfig.mode} | workers=
 ${ORCHESTRATOR_WORKFLOW}`;
 }
 
-/**
- * Generate prompt when no targets found
- */
-function generateNoTargetsPrompt(args: ReviewPromptArgs): string {
-  if (!args.owner || !args.repo) {
-    return `# PR Review
+function generateDiscoveryPrompt(repository?: PromptContext['discoveryRepository']): string {
+  const next = repository
+    ? `If the caller did not name a repository set, use ${JSON.stringify({ repositories: [{ owner: sanitizePromptValue(repository.owner), repo: sanitizePromptValue(repository.repo) }] })} as input.`
+    : 'If the caller did not name any repositories, ask which repositories to list.';
+  return `# Discover open pull requests
 
-No repository specified and could not be inferred.
-
-**Usage:**
-- \`/pr:review\` — All PRs in current repo (requires git remote)
-- \`/pr:review 4\` — PR #4 in current repo
-- \`/pr:review https://github.com/owner/repo/pull/123\` — Specific PR
-- \`/pr:review owner/repo#123\` — Short format
-
-Alternatively, run from a git repository directory.`;
-  }
-
-  return `# PR Review: ${args.owner}/${args.repo}
-
-No open PRs found with review comments to process.
-
-To review a specific PR, provide the PR number: \`/pr:review 4\``;
+Call \`pr_list_open_prs\` with the caller-supplied repositories. ${next}
+Show the full queue, including drafts and PRs without comments. Identify entries by URL and report incomplete repositories separately.
+This is read-only discovery. Do not pick a PR or start a review until the caller selects one. Use \`/pr:review owner/repo#123\` after that selection.`;
 }
 
 /**
  * Generate prompt for single PR.
  * @param delegation - true: parent delegates + monitors (pr:review), false: self-managed tasks (pr:review-background)
  */
-function generateSinglePRPrompt(context: PromptContext, delegation: boolean = true): string {
-  const target = context.targets[0];
+function generateSinglePRPrompt(context: PromptContext, target: PRTarget, delegation = true): string {
   const { currentSummary, workStatus, desiredWorkers, envConfig, autoDetectedBranch } = context;
 
   let statusLine = '';
@@ -901,35 +823,6 @@ ${orchestratorContent}`;
 ${orchestratorContent}`;
 }
 
-/**
- * Generate prompt for batch processing.
- * @param delegation - true: parent delegates + monitors (pr:review), false: self-managed tasks (pr:review-background)
- */
-function generateBatchPrompt(context: PromptContext, delegation: boolean = true): string {
-  const { targets, desiredWorkers, envConfig } = context;
-
-  const prList = targets.map(t => `${t.owner}/${t.repo}#${t.pr}(${t.unresolved ?? '?'})`).join(', ');
-
-  const orchestratorContent = `[EXECUTE IMMEDIATELY — NO DISCUSSION, NO QUESTIONS]
-
-**Batch:** ${prList}
-**Config:** agents=${envConfig.agents.join(',')} | mode=${envConfig.mode} | workers=${desiredWorkers}
-
-Process ${envConfig.mode === 'parallel' ? 'in parallel' : 'sequentially'}, starting with ${targets[0].owner}/${targets[0].repo}#${targets[0].pr}.
-
----
-
-${ORCHESTRATOR_WORKFLOW}`;
-
-  if (delegation) {
-    return `${DELEGATION_HEADER}
-${orchestratorContent}`;
-  }
-
-  return `${SELF_MANAGED_TASKS}
-${orchestratorContent}`;
-}
-
 // ============================================================================
 // Prompt Definition for MCP
 // ============================================================================
@@ -941,7 +834,7 @@ export const REVIEW_PROMPT_DEFINITION = {
   arguments: [
     {
       name: 'pr',
-      description: 'PR number, GitHub URL (https://github.com/owner/repo/pull/123), or short format (owner/repo#123). Omit to process all open PRs.',
+      description: 'PR number, GitHub URL (https://github.com/owner/repo/pull/123), or short format (owner/repo#123). Omit to use the matching branch PR or discover open PRs.',
       required: false
     },
     {
@@ -959,7 +852,7 @@ export const BACKGROUND_REVIEW_PROMPT_DEFINITION = {
   arguments: [
     {
       name: 'pr',
-      description: 'PR number, GitHub URL (https://github.com/owner/repo/pull/123), or short format (owner/repo#123). Omit to process all open PRs.',
+      description: 'PR number, GitHub URL (https://github.com/owner/repo/pull/123), or short format (owner/repo#123). Omit to use the matching branch PR or discover open PRs.',
       required: false
     },
     {

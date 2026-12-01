@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { checkStatuses } from './mcp-fixtures/check-status.mjs';
+import { checkOpenQueue } from './mcp-fixtures/open-pr-queue.mjs';
 
 const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const scratchRoot = fileURLToPath(new URL('../.work/tmp', import.meta.url));
@@ -51,6 +52,7 @@ try {
       isFullyComplete: false,
     });
     await checkStatuses(call);
+    await checkOpenQueue(call);
   } finally {
     await client.close();
   }
@@ -68,4 +70,4 @@ try {
   }
 }
 
-console.log('MCP consumer check passed: work status and PR CI scenarios passed over stdio.');
+console.log('MCP consumer check passed: work status, PR CI and open PR queue scenarios passed over stdio.');

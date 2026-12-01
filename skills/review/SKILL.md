@@ -30,8 +30,7 @@ You don't need to understand the internals — just call the prompt and follow i
 
 **No-argument behavior depends on current branch:**
 - **Feature branch** → auto-detects the PR for this branch (single PR mode)
-- **Main/master** → processes all open PRs with unresolved review comments (batch mode, up to 20)
-- **Main/master + no PRs with comments** → processes first 5 open PRs
+- **No matching branch PR** → read-only discovery via `pr_list_open_prs`; show the full queue and wait for a PR selection.
 
 ## Workflow
 
@@ -41,7 +40,7 @@ You don't need to understand the internals — just call the prompt and follow i
 Use the `review` prompt from the `pr` MCP server, passing $ARGUMENTS as the `pr` parameter.
 ```
 
-The prompt returns a complete orchestration plan. It has two sections:
+If the prompt returns discovery instructions, list the queue without launching a review. For a selected PR, the orchestration plan has two sections:
 - **DELEGATION** — instructions for YOU (the parent agent)
 - **ORCHESTRATOR PROMPT** — instructions for the background agent you'll spawn
 
@@ -86,7 +85,7 @@ You'll be notified when it finishes. Update tasks and report results to the user
 ## Edge Cases
 
 - **No PR specified + on feature branch**: auto-detects PR for current branch (single PR mode)
-- **No PR specified + on main/master**: processes all open PRs with unresolved comments (batch mode)
+- **No PR specified + no branch match**: list open PRs, including drafts and PRs without comments; report incomplete repositories.
 - **PR on different branch**: refuses with branch protection message — switch to the right branch first
 - **Another orchestrator already running**: detects via preflight check, aborts if run is fresh (<5 min)
 - **Agent already reviewed**: smart detection skips agents that already posted reviews (use `force` in `pr_invoke` options to override)

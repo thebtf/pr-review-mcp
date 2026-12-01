@@ -40,6 +40,7 @@ import { prReviewers, ReviewersInputSchema } from './tools/reviewers.js';
 import { prCreate, CreateInputSchema } from './tools/create.js';
 import { prMerge, MergeInputSchema } from './tools/merge.js';
 import { prListPRs, ListPRsInputSchema } from './tools/list-prs.js';
+import { prListOpenPRs, ListOpenPRsInputSchema, ListOpenPRsOutputSchema } from './tools/list-open-prs.js';
 import { prSessions, SessionsInputSchema } from './tools/sessions.js';
 import { prCancel, CancelInputSchema } from './tools/cancel.js';
 import {
@@ -246,9 +247,21 @@ export class PRReviewMCPServer {
       catch (e) { throw toMcpError(e); }
     });
 
+    this.mcpServer.registerTool('pr_list_open_prs', {
+      title: 'Discover Open Pull Requests',
+      description: 'Read the full open PR queue across explicitly named repositories. Includes drafts and PRs without comments, and reports incomplete repository reads without discarding completed pages.',
+      inputSchema: ListOpenPRsInputSchema,
+      outputSchema: ListOpenPRsOutputSchema,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    }, async (args, extra) => {
+      const ctx = this.sessionManager.getContext(extra);
+      try { return PRReviewMCPServer.structuredResult(await prListOpenPRs(args, ctx.githubClient)); }
+      catch (e) { throw toMcpError(e); }
+    });
+
     this.mcpServer.registerTool('pr_list_prs', {
       title: 'List Pull Requests',
-      description: 'List all pull requests in a repository with stats (review threads, comments, changes)',
+      description: 'List a page of pull requests in a repository with stats (review threads, comments, changes). Use pr_list_open_prs for the full open queue.',
       inputSchema: ListPRsInputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     }, async (args, extra) => {
@@ -518,7 +531,7 @@ export class PRReviewMCPServer {
     // Keep this aligned with REVIEW_PROMPT_DEFINITION.arguments so Claude Code
     // does not prompt for internal owner/repo values before submit.
     const reviewArgsSchema = {
-      pr: z.string().optional().describe('PR number, GitHub URL, or short format (owner/repo#123). Omit to process all open PRs.'),
+      pr: z.string().optional().describe('PR number, GitHub URL, or short format (owner/repo#123). Omit to use the matching branch PR or discover open PRs.'),
       workers: z.string().optional().describe('Number of parallel workers (default: 3)'),
     };
 
