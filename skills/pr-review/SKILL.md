@@ -23,7 +23,7 @@ Use this as the canonical consumer-facing entry for PR review workflows.
 
 ## Core workflow
 
-1. Parse input PR target (number, `owner/repo#N`, or URL).
+1. Parse the PR target (number, `owner/repo#N`, or URL). To discover targets, call the read-only `pr_list_open_prs` tool with the repositories named by the caller and show the queue before dispatching a review.
 2. Dispatch the built-in `pr-reviewer` agent in background (`model: sonnet`).
 3. Let `pr-reviewer` run the full MCP-native review cycle:
    - invoke reviewers (`pr_invoke`)

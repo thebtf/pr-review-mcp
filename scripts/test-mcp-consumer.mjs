@@ -4,10 +4,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { checkOpenQueue } from './mcp-fixtures/open-pr-queue.mjs';
 
 const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const scratchRoot = fileURLToPath(new URL('../.work/tmp', import.meta.url));
-const toolName = 'pr_get_work_status';
+const githubFixture = new URL('./mcp-fixtures/github.mjs', import.meta.url).href;
 const requestOptions = { timeout: 5000 };
 const firstCreated = await mkdir(scratchRoot, { recursive: true });
 let home;
@@ -17,7 +18,7 @@ try {
   const client = new Client({ name: 'pr-review-mcp-consumer-check', version: '1.0.0' });
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [entry],
+    args: ['--import', githubFixture, entry],
     cwd: home,
     env: {
       HOME: home,
@@ -34,18 +35,22 @@ try {
     assert.equal(client.getServerVersion()?.name, 'pr');
 
     const { tools } = await client.listTools({}, requestOptions);
-    const tool = tools.find(({ name }) => name === toolName);
-    assert.equal(tool?.annotations?.readOnlyHint, true, `Expected read-only tool ${toolName}`);
+    async function call(name, args, { structured = true } = {}) {
+      const tool = tools.find(tool => tool.name === name);
+      assert.equal(tool?.annotations?.readOnlyHint, true, `Expected read-only tool ${name}`);
+      const result = await client.callTool({ name, arguments: args }, undefined, requestOptions);
+      assert.notEqual(result.isError, true, result.content?.[0]?.text ?? `${name} returned a tool error`);
+      return structured ? result.structuredContent : JSON.parse(result.content[0].text);
+    }
 
-    const result = await client.callTool({ name: toolName, arguments: {} }, undefined, requestOptions);
-    assert.notEqual(result.isError, true, `${toolName} returned a tool error`);
-    assert.deepEqual(result.structuredContent, {
+    assert.deepEqual(await call('pr_get_work_status', {}), {
       isActive: false,
       runAge: null,
       pendingAgents: [],
       reviewedAgents: [],
       isFullyComplete: false,
     });
+    await checkOpenQueue(call);
   } finally {
     await client.close();
   }
@@ -63,4 +68,4 @@ try {
   }
 }
 
-console.log('MCP consumer check passed: initialized, discovered and called pr_get_work_status over stdio.');
+console.log('MCP consumer check passed: work status and open PR queue scenarios passed over stdio.');

@@ -41,7 +41,7 @@ vi.mock('../logging.js', () => ({
   }
 }));
 
-import { generateReviewPrompt } from './review.js';
+import { generateBackgroundReviewPrompt, generateReviewPrompt } from './review.js';
 import { detectCurrentBranch, detectGitRepo, isDefaultBranch } from '../git/detect.js';
 import { prListPRs } from '../tools/list-prs.js';
 import { prSummary } from '../tools/summary.js';
@@ -200,7 +200,7 @@ describe('branch protection: PR mismatch guard', () => {
     expect(result).toContain('#7');
   });
 
-  it('caches prListPRs result for multi-PR mode', async () => {
+  it('does not auto-select a PR when a feature branch has no match', async () => {
     mockDetectBranch.mockReturnValue('feat/Y');
     const prs = [
       makePR({ number: 5, branch: 'feat/X' }),
@@ -208,15 +208,24 @@ describe('branch protection: PR mismatch guard', () => {
     ];
     mockListPRs.mockResolvedValue(makeListPRsOutput(prs));
 
-    // No PR arg — should go through branch detection (no match for feat/Y)
-    // then fall to multi-PR mode using cached result
     const result = await generateReviewPrompt(
       { owner: 'owner', repo: 'repo' },
       fakeClient
     );
 
-    // prListPRs should be called only ONCE (cached for multi-PR mode)
     expect(mockListPRs).toHaveBeenCalledTimes(1);
-    expect(result).not.toContain('Branch Protection');
+    expect(result).toContain('pr_list_open_prs');
+    expect(result).not.toContain('**Target:**');
+    expect(result).not.toContain('pr_invoke');
+  });
+
+  it.each([generateReviewPrompt, generateBackgroundReviewPrompt])('uses read-only discovery on the default branch', async generate => {
+    mockDetectBranch.mockReturnValue('main');
+    mockIsDefault.mockReturnValue(true);
+    const result = await generate({}, fakeClient);
+    expect(result).toContain('pr_list_open_prs');
+    expect(result).toContain('\"repositories\":[{\"owner\":\"owner\",\"repo\":\"repo\"}]');
+    expect(result).not.toContain('pr_invoke');
+    expect(mockListPRs).not.toHaveBeenCalled();
   });
 });

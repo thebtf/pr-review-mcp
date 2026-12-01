@@ -88,6 +88,17 @@ export const QUERIES = {
     }
   `,
 
+  listOpenPullRequests: `
+    query OpenPullRequests($owner: String!, $repo: String!, $cursor: String) {
+      repository(owner: $owner, name: $repo) {
+        pullRequests(states: [OPEN], first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: DESC}) {
+          pageInfo { hasNextPage endCursor }
+          nodes { number title url isDraft }
+        }
+      }
+    }
+  `,
+
   /**
    * List all pull requests in a repository
    */

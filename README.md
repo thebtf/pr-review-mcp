@@ -38,7 +38,7 @@ If you use Claude Code, Claude Desktop, or another MCP client to process GitHub 
 <!-- redoc:start:features -->
 ## Features
 
-- **Automates multi-agent PR review workflows** with 19 MCP tools, 3 prompts, and 1 dynamic PR resource.
+- **Automates multi-agent PR review workflows** through MCP tools, prompts, and a dynamic PR resource.
 - **Eliminates review-source fragmentation** by normalizing comments from CodeRabbit, Gemini, Copilot, Sourcery, Qodo, Codex, and Greptile.
 - **Prevents polling loops in clients** with `pr_await_reviews`, a server-side monitor for agent completion.
 - **Coordinates parallel workers safely** with file-level partition claiming, progress reporting, and orchestration status checks.
@@ -66,9 +66,10 @@ graph TD
             PromptSetup["Prompt<br/>setup"]
         end
 
-        subgraph Analysis["Analysis Tools (7)"]
+        subgraph Analysis["Analysis Tools"]
             T1["pr_summary"]
             T2["pr_list_prs"]
+            Queue["pr_list_open_prs"]
             T3["pr_list"]
             T4["pr_get"]
             T5["pr_changes"]
@@ -125,7 +126,8 @@ graph TD
 | Tool | Description |
 |------|-------------|
 | `pr_summary` | Return PR review totals, resolution counts, severity breakdowns, file hotspots, and nitpick stats. |
-| `pr_list_prs` | List open pull requests in a repository with review activity and change stats. |
+| `pr_list_prs` | List a bounded page of pull requests in one repository with review activity and change stats. |
+| `pr_list_open_prs` | Discover the full read-only queue of open PRs across explicitly named repositories, including drafts and PRs without comments. |
 | `pr_list` | Enumerate review comments with filters for resolution state, file, source, and severity. |
 | `pr_get` | Fetch full detail for a single review thread, including the original body and extracted prompt data. |
 | `pr_changes` | Return incremental review updates since a cursor for lightweight refresh workflows. |
@@ -153,6 +155,14 @@ graph TD
 | `pr_reset_coordination` | Clear the active coordination run after explicit confirmation. |
 | `pr_progress_update` | Publish orchestrator phase transitions for background workflows. |
 | `pr_progress_check` | Read orchestrator phase history and coordination progress in one call. |
+
+Call `pr_list_open_prs` with the repositories to read:
+
+```json
+{"repositories":[{"owner":"acme","repo":"frontend"},{"owner":"acme","repo":"api"}]}
+```
+
+Each repository has its own status: `complete` (including an empty list), `partial` (earlier pages are kept), or `unavailable` (the first page could not be read). The top-level `complete` is false if any repository is incomplete. Use each PR's URL to choose a target, then pass that target to `/pr:review`. Without a selected PR or a matching feature branch, the review prompts show the read-only queue instead of starting reviews.
 <!-- redoc:end:tools -->
 
 <!-- redoc:start:prompts -->
