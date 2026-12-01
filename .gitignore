@@ -20,6 +20,7 @@ Thumbs.db
 nul
 
 # Agent session data (local only)
+/.work/
 .agent/
 .serena/
 tmpclaude-*

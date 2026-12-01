@@ -263,3 +263,7 @@ node dist/index.js --http 8080
 # Test with MCP Inspector
 npx @modelcontextprotocol/inspector node dist/index.js
 ```
+
+## Maintainer project records
+
+The optional `.project` submodule contains private SDLC records. Maintainers with repository access can initialize it with `git submodule update --init -- .project` and start at `.project/AGENTS.md`. Public builds, tests, and package consumers do not need the submodule.
