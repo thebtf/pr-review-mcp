@@ -1,0 +1,20 @@
+{
+  "name": "pr-review-tools",
+  "interface": {
+    "displayName": "PR Review Tools"
+  },
+  "plugins": [
+    {
+      "name": "pr-review-mcp",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

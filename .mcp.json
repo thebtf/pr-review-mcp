@@ -2,7 +2,12 @@
   "mcpServers": {
     "pr": {
       "command": "node",
-      "args": ["dist/index.js"]
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/start-plugin-mcp.mjs"
+      ],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+      }
     }
   }
 }

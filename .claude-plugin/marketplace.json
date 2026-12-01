@@ -1,0 +1,14 @@
+{
+  "name": "pr-review-tools",
+  "owner": {
+    "name": "thebtf"
+  },
+  "description": "GitHub pull request review tools and workflows.",
+  "plugins": [
+    {
+      "name": "pr-review-mcp",
+      "source": "./",
+      "description": "Discover pull requests, read review findings and check CI."
+    }
+  ]
+}

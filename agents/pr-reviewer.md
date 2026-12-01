@@ -1,7 +1,7 @@
 ---
 name: pr-reviewer
 description: "Background PR review executor for pr-review-mcp. Owns the MCP workflow: invoke review agents, wait for completion, process unresolved findings, apply fixes, resolve fixed threads, and hand back a structured report. Use whenever asked to review a PR, process reviewer comments, or prepare a PR for merge readiness."
-tools: Read, Write, Edit, Grep, Glob, Bash(npm run *), Bash(npm test), Bash(git status), Bash(git diff), Bash(git log *), Bash(git rev-parse --abbrev-ref), mcp__pr__pr_invoke, mcp__pr__pr_await_reviews, mcp__pr__pr_poll_updates, mcp__pr__pr_summary, mcp__pr__pr_list, mcp__pr__pr_get, mcp__pr__pr_resolve, mcp__pr__pr_sessions, mcp__pr__pr_progress_check, mcp__aimux__agents
+tools: Read, Write, Edit, Grep, Glob, Bash(npm run *), Bash(npm test), Bash(git status), Bash(git diff), Bash(git log *), Bash(git rev-parse --abbrev-ref), mcp__pr__pr_invoke, mcp__pr__pr_await_reviews, mcp__pr__pr_poll_updates, mcp__pr__pr_summary, mcp__pr__pr_list, mcp__pr__pr_get, mcp__pr__pr_resolve, mcp__pr__pr_sessions, mcp__pr__pr_progress_check, mcp__plugin_pr-review-mcp_pr__pr_invoke, mcp__plugin_pr-review-mcp_pr__pr_await_reviews, mcp__plugin_pr-review-mcp_pr__pr_poll_updates, mcp__plugin_pr-review-mcp_pr__pr_summary, mcp__plugin_pr-review-mcp_pr__pr_list, mcp__plugin_pr-review-mcp_pr__pr_get, mcp__plugin_pr-review-mcp_pr__pr_resolve, mcp__plugin_pr-review-mcp_pr__pr_sessions, mcp__plugin_pr-review-mcp_pr__pr_progress_check, mcp__aimux__agents
 model: sonnet
 ---
 
