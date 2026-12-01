@@ -130,15 +130,15 @@ try {
   let command;
   const displays = [];
   const prompts = [];
+  const installedTools = ['pr_get', 'pr_summary', 'pr_claim_work', 'pr_resolve', 'pr_report_progress'];
   loadExtension({
     registerCommand(name, value) { assert.equal(name, 'pr'); command = value; },
     sendMessage(message) { displays.push(message); },
     sendUserMessage(text) { prompts.push(text); },
     getAllTools() {
       return [
-        { mcpServerName: 'pr', mcpToolName: 'pr_get', name: 'legacy_pr_get' },
-        { mcpServerName: 'pr-review-mcp:pr', mcpToolName: 'pr_get', name: 'installed_pr_get' },
-        { mcpServerName: 'pr-review-mcp:pr', mcpToolName: 'pr_summary', name: 'installed_pr_summary' },
+        { mcpServerName: 'pr', mcpToolName: 'pr_report_progress', name: 'mcp__pr__pr_report_progress' },
+        ...installedTools.map(name => ({ mcpServerName: 'pr-review-mcp:pr', mcpToolName: name, name: `installed_${name}` })),
       ];
     },
     async exec(_, args, { cwd, timeout }) {
@@ -178,8 +178,12 @@ try {
   await command.handler('', { cwd: project });
   const prompt = prompts.pop() ?? '';
   assert.match(prompt, /Target:\*\* fixture\/ci#1 \(auto-detected from branch `feature`\)/);
-  assert.match(prompt, /select:installed_pr_get/);
-  assert.doesNotMatch(prompt, /legacy_pr_get/);
+  for (const name of ['pr_get', 'pr_claim_work', 'pr_resolve', 'pr_report_progress']) {
+    assert.ok(prompt.includes(`installed_${name}`));
+  }
+  assert.doesNotMatch(prompt, /mcp__pr__/);
+  installedTools.pop();
+  await display('review 1', /plugin tools are unavailable \(pr_report_progress\)/);
   assert.equal(displays.length, 0);
   console.log(`Packaged ${pkg.name}@${pkg.version}: native manifest launcher, read-only MCP, and /pr routes passed.`);
 } finally {

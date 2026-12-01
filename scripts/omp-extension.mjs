@@ -32,12 +32,16 @@ export default function prReviewExtension(pi) {
         return;
       }
       const tools = pi.getAllTools().filter(tool => tool.mcpServerName === serverName && tool.mcpToolName);
-      if (!tools.some(tool => tool.mcpToolName === 'pr_summary')) {
-        display('The PR Review plugin MCP server is unavailable. Reconnect it before starting a review.');
+      const names = new Map(tools.map(tool => [tool.mcpToolName, tool.name]));
+      const bootstrap = /(?:select:)?mcp__pr__(pr_\w+)/g;
+      const required = ['pr_summary', ...Array.from(reply.text.matchAll(bootstrap), ([, name]) => name)];
+      const missing = required.filter(name => !names.has(name));
+      if (missing.length > 0) {
+        display(`PR Review plugin tools are unavailable (${missing.join(', ')}). Reconnect the plugin before starting a review.`);
         return;
       }
-      const names = new Map(tools.map(tool => [tool.mcpToolName, tool.name]));
-      const prompt = reply.text.replace(/mcp__pr__(pr_\w+)/g, (match, name) => names.get(name) ?? match);
+      const prompt = reply.text.replace(/Load tools via MCPSearch:/g, 'Use these installed MCP tools:')
+        .replace(bootstrap, (_, name) => names.get(name));
       pi.sendUserMessage(`Use only the MCP tools from the installed ${serverName} server for this review. Match each short tool name below to the corresponding registered tool from that server. Use the oh-my-pi task and subagent tools for delegation and progress. Do not commit, push, create, or merge a pull request without a separate request.\n\n${prompt}`, {
         attribution: 'agent',
         deliverAs: 'followUp',
