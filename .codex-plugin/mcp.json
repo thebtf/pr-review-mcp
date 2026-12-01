@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "pr": {
+      "command": "node",
+      "args": [
+        "./scripts/start-plugin-mcp.mjs"
+      ],
+      "cwd": ".",
+      "env_vars": [
+        "GITHUB_PERSONAL_ACCESS_TOKEN"
+      ]
+    }
+  }
+}

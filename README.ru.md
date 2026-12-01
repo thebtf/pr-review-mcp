@@ -45,7 +45,7 @@
 - **Предоставляет машиночитаемые данные ревью** через структурированный вывод ключевых инструментов: `pr_summary`, `pr_list`, `pr_get`, `pr_get_work_status` и `pr_progress_check`.
 - **Поддерживает локальные и общие деплои** через `stdio` по умолчанию и StreamableHTTP с `pr-review-mcp --http` или `pr-review-mcp --http 8080`.
 - **Защищает рабочие процессы** с помощью потоков подтверждения для деструктивных операций — слияния и сброса координации.
-- **Поставляется с ассетами Claude Code**, включая `.claude-plugin/plugin.json`, `.mcp.json` и скилл ревью для оркестрации через slash-команды.
+- **Устанавливается как плагин** в Claude Code, Codex, oh-my-pi и DeepSeek Harness. Во всех клиентах доступен общий навык ревью.
 <!-- redoc:end:features -->
 
 <!-- redoc:start:architecture -->
@@ -58,7 +58,7 @@ graph TD
     Client -->|stdio| Server
     Client -->|StreamableHTTP| Server
 
-    subgraph Server["pr-review-mcp v0.3.0"]
+    subgraph Server["pr-review-mcp"]
         subgraph Interface["MCP Interface"]
             Resource["Resource<br/>pr://{owner}/{repo}/{pr}"]
             PromptReview["Prompt<br/>review"]
@@ -194,48 +194,32 @@ pr://thebtf/pr-review-mcp/2
 <!-- redoc:start:quick-start -->
 ## Быстрый старт
 
-1. Установите сервер:
+Задайте `GITHUB_PERSONAL_ACCESS_TOKEN` в окружении, из которого запускаете клиент. Токену нужен доступ к репозиториям, с которыми вы будете работать. После изменения переменной перезапустите десктопный клиент.
 
-   ```bash
-   npm install -g pr-review-mcp
-   ```
+| Клиент | Установка в терминале |
+|---|---|
+| Claude Code 2.1.292+ | `claude plugin install pr-review-mcp --marketplace thebtf/pr-review-mcp` |
+| Codex | `codex plugin marketplace add thebtf/pr-review-mcp`, затем `codex plugin add pr-review-mcp@pr-review-tools` |
+| oh-my-pi | `omp plugin marketplace add thebtf/pr-review-mcp`, затем `omp plugin install pr-review-mcp@pr-review-tools` |
+| DeepSeek Harness | `dsh plugin --profile <имя-профиля> add pr-review-mcp` |
 
-2. Добавьте его в конфигурацию MCP-клиента:
-
-   ```json
-   {
-     "mcpServers": {
-       "pr": {
-         "command": "pr-review-mcp",
-         "env": {
-           "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_your_token_here"
-         }
-       }
-     }
-   }
-   ```
-
-3. Проверьте бинарник и версию:
-
-   ```bash
-   pr-review-mcp --version
-   ```
-
-Ожидаемый вывод:
-
-```text
-pr-review-mcp v0.3.0
-```
+В новой сессии вызовите навык `pr-review` с URL пул-реквеста. Чтобы сначала увидеть очередь, назовите репозитории. Навык покажет список и не запустит ревью. Если в профиле уже есть вручную добавленный MCP-сервер `pr`, отключите его, чтобы он не перекрывал сервер плагина.
 <!-- redoc:end:quick-start -->
 
 <!-- redoc:start:installation -->
 ## Установка
 
-### Требования
+### Что нужно для плагина
 
-- Node.js `>=20.0.0`
-- GitHub Personal Access Token с областью `repo`
-- MCP-клиент: Claude Code, Claude Desktop или MCP Inspector
+- Node.js 20 или новее и npm в PATH. У клиента могут быть более строгие требования к Node.js.
+- GitHub Personal Access Token в окружении процесса клиента. Выдайте токену доступ только к нужным репозиториям и операциям.
+- Клиент с нативной поддержкой плагинов. Для десктопного Codex добавьте маркетплейс через CLI и выберите **PR Review** в **PR Review Tools** в каталоге плагинов. В DeepSeek Harness используйте профиль на базе стандартного набора и перезапустите его после установки.
+
+Плагин из Git-маркетплейса запускает npm-пакет той же версии. При первом старте может понадобиться скачать пакет, собирать репозиторий вручную не нужно. DeepSeek Harness запускает сервер из установленного npm-бандла. Общий навык работает без MCP-промптов и сабагентов Claude.
+
+Если менеджер пакетов не разрешил сборку нативного `better-sqlite3`, сервер хранит состояние координации в памяти до перезапуска. Для постоянного хранения разрешите сборку этой зависимости в профиле клиента. В DeepSeek Harness с pnpm 10 это `dsh plugin --profile <имя-профиля> approve-builds`.
+
+### Отдельный MCP-сервер
 
 ### Глобальная установка через npm
 

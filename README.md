@@ -45,7 +45,7 @@ If you use Claude Code, Claude Desktop, or another MCP client to process GitHub 
 - **Surfaces machine-readable review data** through structured outputs on key tools such as `pr_summary`, `pr_list`, `pr_get`, `pr_get_work_status`, and `pr_progress_check`.
 - **Supports local and shared deployments** through `stdio` by default and StreamableHTTP with `pr-review-mcp --http` or `pr-review-mcp --http 8080`.
 - **Protects operational workflows** with confirmation flows for destructive actions such as merge and coordination reset.
-- **Ships with Claude Code assets** including `.claude-plugin/plugin.json`, `.mcp.json`, and the review skill for slash-command driven orchestration.
+- **Installs as a plugin** in Claude Code, Codex, oh-my-pi, and DeepSeek Harness with a shared review skill.
 <!-- redoc:end:features -->
 
 <!-- redoc:start:architecture -->
@@ -58,7 +58,7 @@ graph TD
     Client -->|stdio| Server
     Client -->|StreamableHTTP| Server
 
-    subgraph Server["pr-review-mcp v0.3.0"]
+    subgraph Server["pr-review-mcp"]
         subgraph Interface["MCP Interface"]
             Resource["Resource<br/>pr://{owner}/{repo}/{pr}"]
             PromptReview["Prompt<br/>review"]
@@ -194,48 +194,34 @@ Returned data includes PR metadata such as title, state, author, branch names, m
 <!-- redoc:start:quick-start -->
 ## Quick Start
 
-1. Install the server:
+Set `GITHUB_PERSONAL_ACCESS_TOKEN` in the environment that starts your client. Use a token with access to the repositories you intend to review. Restart a desktop client after setting the variable.
 
-   ```bash
-   npm install -g pr-review-mcp
-   ```
+Install **PR Review** for your client:
 
-2. Add it to your MCP client:
+| Client | Install in the terminal |
+|---|---|
+| Claude Code 2.1.292+ | `claude plugin install pr-review-mcp --marketplace thebtf/pr-review-mcp` |
+| Codex | `codex plugin marketplace add thebtf/pr-review-mcp`, then `codex plugin add pr-review-mcp@pr-review-tools` |
+| oh-my-pi | `omp plugin marketplace add thebtf/pr-review-mcp`, then `omp plugin install pr-review-mcp@pr-review-tools` |
+| DeepSeek Harness | `dsh plugin --profile <your-profile> add pr-review-mcp` |
 
-   ```json
-   {
-     "mcpServers": {
-       "pr": {
-         "command": "pr-review-mcp",
-         "env": {
-           "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_your_token_here"
-         }
-       }
-     }
-   }
-   ```
-
-3. Verify the binary and version:
-
-   ```bash
-   pr-review-mcp --version
-   ```
-
-Expected output:
-
-```text
-pr-review-mcp v0.3.0
-```
+Open a new session and use the installed `pr-review` skill with a GitHub PR URL. To discover open PRs first, name the repositories to list. The skill will show the queue without starting reviews. Disable any old manual `pr` MCP registration in the same profile so it does not shadow the plugin.
 <!-- redoc:end:quick-start -->
 
 <!-- redoc:start:installation -->
 ## Installation
 
-### Prerequisites
+### Plugin prerequisites
 
-- Node.js `>=20.0.0`
-- A GitHub Personal Access Token with `repo` scope
-- An MCP client such as Claude Code, Claude Desktop, or MCP Inspector
+- Node.js 20 or later and npm on PATH. Follow your client's own Node requirements (including DeepSeek Harness's).
+- A GitHub Personal Access Token in the client process environment. Use repository permissions appropriate to the operations you enable.
+- A client version with native plugin support. For Codex, the CLI commands above install the plugin; in the desktop app, add the Git marketplace from the CLI and select **PR Review** from **PR Review Tools** in the Plugins Directory. For DeepSeek Harness, use a base-backed profile and restart that profile after installation.
+
+The Git marketplace loads the npm server at the plugin's version. Its first start may download that package; it does not compile this repository. DeepSeek Harness runs the server from its installed npm bundle. Its shared skill does not rely on MCP prompt templates or Claude-only subagents.
+
+If your package manager blocks `better-sqlite3` native install scripts, the server uses in-memory coordination. To keep coordination state across restarts, review and approve that dependency’s build in your client’s package-manager profile (for DeepSeek Harness, `dsh plugin --profile <your-profile> approve-builds` with pnpm 10).
+
+### Standalone MCP server
 
 ### Global npm install
 

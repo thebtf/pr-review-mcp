@@ -1,8 +1,9 @@
 ---
 name: review
 description: "Autonomous AI-driven PR review orchestrator. Invokes review agents (CodeRabbit, Gemini, Codex), awaits their completion server-side, processes all findings, and runs build verification. Use this skill whenever a PR needs AI code review — after creating a PR, when review comments need processing, when asked to 'review PR', 'run review', 'check this PR', or any mention of PR review workflow. Works with any GitHub repository."
-allowed-tools: mcp__pr__*, Agent, TaskCreate, TaskUpdate, TaskList, Read, Edit, Write, Grep, Glob, Bash(npm *), Bash(git *)
+allowed-tools: mcp__pr__*, mcp__plugin_pr-review-mcp_pr__*, Agent, TaskCreate, TaskUpdate, TaskList, Read, Edit, Write, Grep, Glob, Bash(npm *), Bash(git *)
 argument-hint: "[pr-number-or-url]"
+disable-model-invocation: true
 ---
 
 # PR Review Orchestrator

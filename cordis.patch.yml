@@ -1,0 +1,15 @@
+- insert:
+    - id: pr-review-skill
+      name: ./scripts/dsh-plugin.mjs
+    - id: pr-review-mcp
+      name: "@deepseek-ai/dsh-mcp-client"
+      inject: [credentials, prReviewMcpEntry]
+      config:
+        serverName: pr
+        transport: stdio
+        command: node
+        args: !!js "[ctx.prReviewMcpEntry]"
+        cwd: !!js process.cwd()
+        expandTemplates: true
+        env:
+          GITHUB_PERSONAL_ACCESS_TOKEN: "${credential:GITHUB_PERSONAL_ACCESS_TOKEN}"

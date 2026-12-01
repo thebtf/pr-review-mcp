@@ -1,0 +1,11 @@
+{
+  "name": "pr-review-mcp",
+  "version": "0.9.0",
+  "description": "Discover GitHub pull requests, read review findings and check CI.",
+  "skills": "./skills/",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "PR Review",
+    "shortDescription": "GitHub pull request review and CI tools."
+  }
+}

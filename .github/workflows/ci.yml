@@ -29,4 +29,5 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:consumer
+      - run: npm run test:plugin
       - run: npm run test:coverage
