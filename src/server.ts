@@ -64,6 +64,7 @@ import {
 import {
   generateReviewPrompt,
   generateBackgroundReviewPrompt,
+  REVIEW_ROUTE_META,
   REVIEW_PROMPT_DEFINITION,
   BACKGROUND_REVIEW_PROMPT_DEFINITION,
   type ReviewPromptArgs,
@@ -538,9 +539,10 @@ export class PRReviewMCPServer {
     const makeReviewCallback = (generator: typeof generateReviewPrompt) => {
       return async (args: ReviewPromptArgs, extra: RequestHandlerExtra<ServerRequest, ServerNotification>) => {
         const muxMeta = extractMuxMeta(extra as { _meta?: Record<string, unknown> } | undefined);
-        const sessionCwd = muxMeta.cwd;
+        const { text, route } = await generator(args, client, muxMeta.cwd);
         return {
-          messages: [{ role: 'user' as const, content: { type: 'text' as const, text: await generator(args, client, sessionCwd) } }],
+          _meta: { [REVIEW_ROUTE_META]: route },
+          messages: [{ role: 'user' as const, content: { type: 'text' as const, text } }],
         };
       };
     };

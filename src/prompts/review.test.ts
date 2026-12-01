@@ -107,10 +107,10 @@ describe('branch protection: PR mismatch guard', () => {
       fakeClient
     );
 
-    expect(result).toContain('Branch Protection: PR Mismatch');
-    expect(result).toContain('PR #5');
-    expect(result).toContain('PR #7');
-    expect(result).toContain('feat/X');
+    expect(result.text).toContain('Branch Protection: PR Mismatch');
+    expect(result.text).toContain('PR #5');
+    expect(result.text).toContain('PR #7');
+    expect(result.text).toContain('feat/X');
   });
 
   it('allows when branch has PR and user requests same PR', async () => {
@@ -122,10 +122,10 @@ describe('branch protection: PR mismatch guard', () => {
       fakeClient
     );
 
-    expect(result).not.toContain('Branch Protection');
-    expect(result).toContain('#5');
+    expect(result.text).not.toContain('Branch Protection');
+    expect(result.text).toContain('#5');
     // Should be auto-detected single PR flow
-    expect(result).toContain('auto-detected from branch');
+    expect(result.text).toContain('auto-detected from branch');
   });
 
   it('auto-detects PR when no PR arg provided', async () => {
@@ -137,9 +137,9 @@ describe('branch protection: PR mismatch guard', () => {
       fakeClient
     );
 
-    expect(result).not.toContain('Branch Protection');
-    expect(result).toContain('#5');
-    expect(result).toContain('auto-detected from branch `feat/X`');
+    expect(result.text).not.toContain('Branch Protection');
+    expect(result.text).toContain('#5');
+    expect(result.text).toContain('auto-detected from branch `feat/X`');
   });
 
   it('bypasses protection on default branch', async () => {
@@ -151,9 +151,9 @@ describe('branch protection: PR mismatch guard', () => {
       fakeClient
     );
 
-    expect(result).not.toContain('Branch Protection');
+    expect(result.text).not.toContain('Branch Protection');
     // Should proceed to normal single PR flow
-    expect(result).toContain('#7');
+    expect(result.text).toContain('#7');
   });
 
   it('passes through when branch has no matching PR', async () => {
@@ -165,9 +165,9 @@ describe('branch protection: PR mismatch guard', () => {
       fakeClient
     );
 
-    expect(result).not.toContain('Branch Protection');
+    expect(result.text).not.toContain('Branch Protection');
     // Should hit explicit PR flow
-    expect(result).toContain('#7');
+    expect(result.text).toContain('#7');
   });
 
   it('fails open when git detection fails', async () => {
@@ -178,8 +178,8 @@ describe('branch protection: PR mismatch guard', () => {
       fakeClient
     );
 
-    expect(result).not.toContain('Branch Protection');
-    expect(result).toContain('#7');
+    expect(result.text).not.toContain('Branch Protection');
+    expect(result.text).toContain('#7');
   });
 
   it('fails open when prListPRs throws', async () => {
@@ -196,8 +196,8 @@ describe('branch protection: PR mismatch guard', () => {
       fakeClient
     );
 
-    expect(result).not.toContain('Branch Protection');
-    expect(result).toContain('#7');
+    expect(result.text).not.toContain('Branch Protection');
+    expect(result.text).toContain('#7');
   });
 
   it('does not auto-select a PR when a feature branch has no match', async () => {
@@ -214,18 +214,18 @@ describe('branch protection: PR mismatch guard', () => {
     );
 
     expect(mockListPRs).toHaveBeenCalledTimes(1);
-    expect(result).toContain('pr_list_open_prs');
-    expect(result).not.toContain('**Target:**');
-    expect(result).not.toContain('pr_invoke');
+    expect(result.text).toContain('pr_list_open_prs');
+    expect(result.text).not.toContain('**Target:**');
+    expect(result.text).not.toContain('pr_invoke');
   });
 
   it.each([generateReviewPrompt, generateBackgroundReviewPrompt])('uses read-only discovery on the default branch', async generate => {
     mockDetectBranch.mockReturnValue('main');
     mockIsDefault.mockReturnValue(true);
     const result = await generate({}, fakeClient);
-    expect(result).toContain('pr_list_open_prs');
-    expect(result).toContain('\"repositories\":[{\"owner\":\"owner\",\"repo\":\"repo\"}]');
-    expect(result).not.toContain('pr_invoke');
+    expect(result.text).toContain('pr_list_open_prs');
+    expect(result.text).toContain('\"repositories\":[{\"owner\":\"owner\",\"repo\":\"repo\"}]');
+    expect(result.text).not.toContain('pr_invoke');
     expect(mockListPRs).not.toHaveBeenCalled();
   });
 });

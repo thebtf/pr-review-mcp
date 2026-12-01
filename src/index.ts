@@ -24,19 +24,20 @@ if (arg === '--version' || arg === '-v' || arg === '-V') {
   process.exit(0);
 }
 
-// Parse transport mode
-let mode: 'stdio' | 'http' = 'stdio';
-let httpPort = 3000;
-
-if (arg === '--http') {
-  mode = 'http';
-  const portArg = process.argv[3];
-  if (portArg && /^\d+$/.test(portArg)) {
-    httpPort = parseInt(portArg, 10);
+if (arg === '--omp-command') {
+  const { runOmpCommand } = await import('./omp/command.js');
+  try {
+    const command = Buffer.from(process.argv[3] ?? '', 'base64url').toString('utf8');
+    console.log(JSON.stringify(await runOmpCommand(command)));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
   }
+} else {
+  const port = process.argv[3];
+  const mode = arg === '--http' ? 'http' : 'stdio';
+  const httpPort = mode === 'http' && port && /^\d+$/.test(port) ? parseInt(port, 10) : 3000;
+  const { PRReviewMCPServer } = await import('./server.js');
+  const server = new PRReviewMCPServer();
+  server.run({ mode, port: httpPort }).catch(console.error);
 }
-
-const { PRReviewMCPServer } = await import('./server.js');
-
-const server = new PRReviewMCPServer();
-server.run({ mode, port: httpPort }).catch(console.error);

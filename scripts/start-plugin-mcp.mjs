@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const { name, version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 // Some hosts start in the source plugin directory, whose own npm bin has not been built.
 const prefix = fileURLToPath(new URL('.', import.meta.url));
-const args = ['--yes', '--prefix', prefix, '--package=' + name + '@' + version, '--', name];
+const args = ['--yes', '--prefix', prefix, '--package=' + name + '@' + version, '--', name, ...process.argv.slice(2)];
 let command = 'npx';
 
 if (process.platform === 'win32') {

@@ -41,19 +41,8 @@ export function detectGitRepo(cwd?: string): { owner: string; repo: string } | n
       ...(cwd ? { cwd } : {}),
     }).trim();
 
-    // SSH format: git@github.com:owner/repo.git
-    const sshMatch = url.match(/github\.com[:/]([^/]+)\/([^/.]+?)(?:\.git)?$/i);
-    if (sshMatch) {
-      return { owner: sshMatch[1], repo: sshMatch[2] };
-    }
-
-    // HTTPS format: https://github.com/owner/repo.git
-    const httpsMatch = url.match(/github\.com\/([^/]+)\/([^/.]+?)(?:\.git)?$/i);
-    if (httpsMatch) {
-      return { owner: httpsMatch[1], repo: httpsMatch[2] };
-    }
-
-    return null;
+    const match = /^(?:(?:https?|ssh):\/\/(?:[^/@\s]+@)?github\.com\/|git@github\.com:)([a-z0-9-]+)\/([a-z0-9_.-]+?)(?:\.git)?\/?$/i.exec(url);
+    return match ? { owner: match[1], repo: match[2] } : null;
   } catch {
     return null;
   }

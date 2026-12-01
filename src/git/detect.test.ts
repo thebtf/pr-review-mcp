@@ -98,8 +98,13 @@ describe('detectGitRepo', () => {
   });
 
   it('returns null for non-GitHub remotes', () => {
-    mockExecSync.mockReturnValue('git@gitlab.com:owner/repo.git\n');
+    mockExecSync.mockReturnValue('https://not-github.com/owner/repo.git\n');
     expect(detectGitRepo()).toBeNull();
+  });
+
+  it('preserves dots in the GitHub repository name', () => {
+    mockExecSync.mockReturnValue('https://github.com/owner/repo.tools.git\n');
+    expect(detectGitRepo()).toEqual({ owner: 'owner', repo: 'repo.tools' });
   });
 
   it('returns null when not in a git repo', () => {
