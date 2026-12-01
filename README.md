@@ -200,7 +200,7 @@ Install **PR Review** for your client:
 
 | Client | Install in the terminal |
 |---|---|
-| Claude Code | `claude plugin install pr-review-mcp --marketplace thebtf/pr-review-mcp` |
+| Claude Code 2.1.292+ | `claude plugin install pr-review-mcp --marketplace thebtf/pr-review-mcp` |
 | Codex | `codex plugin marketplace add thebtf/pr-review-mcp`, then `codex plugin add pr-review-mcp@pr-review-tools` |
 | oh-my-pi | `omp plugin marketplace add thebtf/pr-review-mcp`, then `omp plugin install pr-review-mcp@pr-review-tools` |
 | DeepSeek Harness | `dsh plugin --profile <your-profile> add pr-review-mcp` |

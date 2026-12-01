@@ -198,7 +198,7 @@ pr://thebtf/pr-review-mcp/2
 
 | Клиент | Установка в терминале |
 |---|---|
-| Claude Code | `claude plugin install pr-review-mcp --marketplace thebtf/pr-review-mcp` |
+| Claude Code 2.1.292+ | `claude plugin install pr-review-mcp --marketplace thebtf/pr-review-mcp` |
 | Codex | `codex plugin marketplace add thebtf/pr-review-mcp`, затем `codex plugin add pr-review-mcp@pr-review-tools` |
 | oh-my-pi | `omp plugin marketplace add thebtf/pr-review-mcp`, затем `omp plugin install pr-review-mcp@pr-review-tools` |
 | DeepSeek Harness | `dsh plugin --profile <имя-профиля> add pr-review-mcp` |
