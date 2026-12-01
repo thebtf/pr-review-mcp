@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, rmdir } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, rmdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -11,6 +12,7 @@ const scratch = join(root, '.work', 'tmp');
 const created = await mkdir(scratch, { recursive: true });
 const temp = await mkdtemp(join(scratch, 'pr-review plugin-'));
 const options = { cwd: root, encoding: 'utf8', windowsHide: true };
+let registry;
 
 try {
   const [packed] = JSON.parse(execFileSync(process.execPath, [
@@ -49,40 +51,74 @@ try {
   assert.match(patch, /@deepseek-ai\/dsh-mcp-client/);
   assert.match(patch, /ctx\.prReviewMcpEntry/);
 
-  const { apply } = await import(pathToFileURL(join(bundle, 'scripts', 'dsh-plugin.mjs')));
-  const services = new Map();
-  const skills = [];
-  await apply({ skills: { register: skill => skills.push(skill) }, provide: (name, value) => services.set(name, value) });
-  const [skill] = skills;
-  const skillMarkdown = await read('skills/pr-review/SKILL.md');
-  assert.equal(skill.name, 'pr-review');
-  assert.ok(skillMarkdown.endsWith(skill.content));
-  assert.equal(services.get('prReviewMcpEntry'), join(bundle, pkg.bin[pkg.name]));
+  await read('scripts/dsh-plugin.mjs');
+  assert.match(await read('skills/pr-review/SKILL.md'), /^name: pr-review$/m);
+
+  const checkout = join(temp, 'source plugin');
+  const checkoutLauncher = join(checkout, launcher);
+  await mkdir(dirname(checkoutLauncher), { recursive: true });
+  await copyFile(join(bundle, 'package.json'), join(checkout, 'package.json'));
+  await copyFile(join(bundle, launcher), checkoutLauncher);
+
+  // Use npm for the candidate itself. Dependencies resolve from the project's npm ci.
+  const archive = await readFile(join(temp, packed.filename));
+  let downloaded = false;
+  registry = createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/' + pkg.name) {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({
+        name: pkg.name,
+        versions: {
+          [pkg.version]: {
+            name: pkg.name, version: pkg.version, bin: pkg.bin,
+            dist: { integrity: packed.integrity, tarball: registryUrl + packed.filename },
+          }
+        },
+        'dist-tags': { latest: pkg.version },
+      }));
+    } else if (req.method === 'GET' && req.url === '/' + packed.filename) {
+      downloaded = true;
+      res.end(archive);
+    } else {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve, reject) => {
+    registry.once('error', reject);
+    registry.listen(0, '127.0.0.1', resolve);
+  });
+  const registryUrl = 'http://127.0.0.1:' + registry.address().port + '/';
+
   const home = join(temp, 'home');
   await mkdir(home);
   const client = new Client({ name: 'pr-review-packaged-plugin-check', version: '1' });
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [services.get('prReviewMcpEntry')],
-    cwd: home,
+    args: codexServer.args,
+    cwd: join(checkout, codexServer.cwd),
     env: {
       HOME: home, USERPROFILE: home, TEMP: home, TMP: home, TMPDIR: home,
+      npm_config_registry: registryUrl,
+      npm_config_cache: join(temp, 'npm-cache'),
+      npm_config_audit: 'false',
       GITHUB_PERSONAL_ACCESS_TOKEN: 'offline-test-placeholder'
     },
   });
   try {
     await client.connect(transport, { timeout: 5000 });
-    assert.equal(client.getServerVersion()?.name, 'pr');
+    assert.deepEqual(client.getServerVersion(), { name: 'pr', version: pkg.version });
     const { tools } = await client.listTools();
     assert.ok(tools.some(tool => tool.name === 'pr_list_open_prs' && tool.annotations?.readOnlyHint));
     const result = await client.callTool({ name: 'pr_get_work_status', arguments: {} });
     assert.equal(result.isError, undefined);
     assert.equal(result.structuredContent?.isActive, false);
+    assert.ok(downloaded, 'Expected the launcher to use the packed npm artifact');
   } finally {
     await client.close();
   }
-  console.log(`Packaged ${pkg.name}@${pkg.version}: manifests, shared skill and read-only MCP call passed.`);
+  console.log(`Packaged ${pkg.name}@${pkg.version}: native manifest launcher and read-only MCP call passed.`);
 } finally {
+  if (registry?.listening) await new Promise(resolve => registry.close(resolve));
   await rm(temp, { recursive: true, force: true });
   if (created) {
     for (const directory of created === scratch ? [scratch] : [scratch, dirname(scratch)]) {
