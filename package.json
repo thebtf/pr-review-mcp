@@ -26,6 +26,7 @@
     "clean": "rimraf dist",
     "prepublishOnly": "npm run clean && npm run build",
     "test": "vitest run",
+    "test:consumer": "node scripts/test-mcp-consumer.mjs",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },
