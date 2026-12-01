@@ -307,7 +307,7 @@ export class PRReviewMCPServer {
 
     this.mcpServer.registerTool('pr_poll_updates', {
       title: 'Poll for Review Updates',
-      description: 'Poll for new review updates since a timestamp (comments, commits, status, agents). Use include=["agents"] for agent completion status.',
+      description: 'Poll for review updates. Use include=["status"] for CI Check Runs and commit statuses on the current PR head, or include=["agents"] for agent completion.',
       inputSchema: PollInputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     }, async (args, extra) => {

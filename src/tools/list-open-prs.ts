@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { GitHubClient } from '../github/client.js';
+import { StructuredError, type GitHubClient } from '../github/client.js';
 import { QUERIES } from '../github/queries.js';
 
 export const ListOpenPRsInputSchema = z.object({
@@ -52,8 +52,8 @@ async function readOpenRepository({ owner, repo }: Repository, client: GitHubCli
     let page: OpenPRPage;
     try {
       page = await client.graphql<OpenPRPage>(QUERIES.listOpenPullRequests, { owner, repo, cursor });
-    } catch {
-      reason = 'read_failed';
+    } catch (error) {
+      reason = error instanceof StructuredError && error.kind === 'not_found' ? 'not_found' : 'read_failed';
       break;
     }
     if (!page.repository) {

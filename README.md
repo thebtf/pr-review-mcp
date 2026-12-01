@@ -131,7 +131,7 @@ graph TD
 | `pr_list` | Enumerate review comments with filters for resolution state, file, source, and severity. |
 | `pr_get` | Fetch full detail for a single review thread, including the original body and extracted prompt data. |
 | `pr_changes` | Return incremental review updates since a cursor for lightweight refresh workflows. |
-| `pr_poll_updates` | Poll for comments, commits, and agent status changes when you need a non-blocking refresh loop. |
+| `pr_poll_updates` | Poll for comments, commits, CI checks, and agent status without blocking. With `include: ["status"]`, `updates.checkStatus` identifies the current head SHA and reports both Check Runs and commit statuses. |
 | `pr_await_reviews` | Block server-side until selected review agents post updates or a timeout is reached. |
 
 ### Action
@@ -163,6 +163,8 @@ Call `pr_list_open_prs` with the repositories to read:
 ```
 
 Each repository has its own status: `complete` (including an empty list), `partial` (earlier pages are kept), or `unavailable` (the first page could not be read). The top-level `complete` is false if any repository is incomplete. Use each PR's URL to choose a target, then pass that target to `/pr:review`. Without a selected PR or a matching feature branch, the review prompts show the read-only queue instead of starting reviews.
+
+`checkStatus.sources` reports whether each CI source was read successfully. `state: null` with both sources available and `total: 0` means no checks; an unavailable source means incomplete data. `skipped` and `neutral` are terminal and counted separately. A known failure stays visible even when another source is unavailable.
 <!-- redoc:end:tools -->
 
 <!-- redoc:start:prompts -->

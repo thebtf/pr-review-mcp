@@ -26,7 +26,11 @@ export function openQueueResponse(url, method, body) {
     case 'red-without-discussion':
       return first ? Response.json(page([fixturePR(repo, 7, true, { reviewThreads: { totalCount: 0 }, ci: 'FAILURE' })])) : undefined;
     case 'denied':
+    case 'denied-two':
+    case 'denied-three':
       return first ? Response.json(denied) : undefined;
+    case 'missing-error':
+      return first ? Response.json({ errors: [{ type: 'NOT_FOUND', message: 'Repository not found' }] }) : undefined;
     case 'missing':
       return first ? Response.json({ data: { repository: null } }) : undefined;
     case 'partial':
@@ -55,10 +59,12 @@ export async function checkOpenQueue(call) {
   const result = { complete: true, repositories: complete };
   assert.deepEqual(await queue('parent', 'with-discussion', 'red-without-discussion', 'WITH-DISCUSSION'), result);
   assert.deepEqual(await queue('parent', 'with-discussion', 'red-without-discussion'), result);
-  assert.deepEqual(await queue('parent', 'denied', 'red-without-discussion', 'partial', 'missing'), {
+  assert.deepEqual(await queue('parent', 'denied', 'denied-two', 'denied-three', 'missing-error', 'red-without-discussion', 'partial', 'missing'), {
     complete: false,
     repositories: [
-      complete[0], listed('denied', [], 'unavailable', 'read_failed'), complete[2],
+      complete[0],
+      ...['denied', 'denied-two', 'denied-three'].map(repo => listed(repo, [], 'unavailable', 'read_failed')),
+      listed('missing-error', [], 'unavailable', 'not_found'), complete[2],
       listed('partial', [fixturePR('partial', 11)], 'partial', 'read_failed'),
       listed('missing', [], 'unavailable', 'not_found'),
     ],

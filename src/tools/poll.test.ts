@@ -2,6 +2,7 @@
  * Unit tests for pr_poll_updates — T012 (waitState in poll agent entries).
  */
 
+import type { Octokit } from '@octokit/rest';
 import { describe, it, expect, vi } from 'vitest';
 import { prPollUpdates } from './poll.js';
 import type { GitHubClient } from '../github/client.js';
@@ -38,9 +39,9 @@ function makeMockClient(): GitHubClient {
 function makeMockOctokit(overrides: { commits?: unknown[]; prData?: object } = {}) {
   const paginateFn = vi.fn().mockImplementation(async (_method: unknown, _opts: unknown) => {
     return overrides.commits ?? [];
-  }) as unknown as import('@octokit/rest').Octokit['paginate'];
+  }) as unknown as Octokit['paginate'];
   (paginateFn as unknown as { iterator: ReturnType<typeof vi.fn> }).iterator = vi.fn().mockImplementation(
-    async function* () { /* no pages */ },
+    async function*() { /* no pages */ },
   );
 
   return {
@@ -58,17 +59,9 @@ function makeMockOctokit(overrides: { commits?: unknown[]; prData?: object } = {
     issues: {
       listComments: vi.fn(),
     },
-    repos: {
-      getCombinedStatusForRef: vi.fn().mockResolvedValue({
-        data: { state: 'pending', total_count: 0, statuses: [] },
-      }),
-    },
-    checks: {
-      listForRef: vi.fn().mockResolvedValue({ data: { check_runs: [] } }),
-    },
     paginate: paginateFn,
     request: vi.fn().mockRejectedValue(new Error('not mocked')),
-  } as unknown as import('@octokit/rest').Octokit;
+  } as unknown as Octokit;
 }
 
 // ============================================================================
