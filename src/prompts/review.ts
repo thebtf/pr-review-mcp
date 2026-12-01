@@ -213,7 +213,7 @@ const ORCHESTRATOR_WORKFLOW = `
 
 **Execute ALL steps without stopping. Do NOT ask for confirmation.**
 
-**PARAMETER SUBSTITUTION:** In all tool calls below, replace \`owner\`, \`repo\`, \`pr\` with the actual values from the **Target** or **Batch** line above. They are placeholders, NOT literal strings.
+**PARAMETER SUBSTITUTION:** In all tool calls below, replace \`owner\`, \`repo\`, \`pr\` with the actual values from the **Target** line above. They are placeholders, NOT literal strings.
 
 ### ORCHESTRATOR ROLE
 
