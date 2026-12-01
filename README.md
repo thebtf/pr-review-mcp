@@ -205,7 +205,18 @@ Install **PR Review** for your client:
 | oh-my-pi | `omp plugin marketplace add thebtf/pr-review-mcp`, then `omp plugin install pr-review-mcp@pr-review-tools` |
 | DeepSeek Harness | `dsh plugin --profile <your-profile> add pr-review-mcp` |
 
-Open a new session and use the installed `pr-review` skill with a GitHub PR URL. To discover open PRs first, name the repositories to list. The skill will show the queue without starting reviews. Disable any old manual `pr` MCP registration in the same profile so it does not shadow the plugin.
+Open a new oh-my-pi session after installing or upgrading the plugin:
+
+| Command | What it does |
+|---|---|
+| `/pr` or `/pr review` | Review the current branch's open PR. If the branch has no matching PR, list the repository's open PRs without starting a review. |
+| `/pr review 42` or `/pr 42` | Start the review for the selected PR, with the existing branch mismatch guard. |
+| `/pr status 42` | Show review counts and CI directly, without starting a review. |
+| `/pr help` | Show usage. |
+
+Both review and status accept a PR number in the current checkout, `owner/repo#42`, or a GitHub PR URL. `/pr` is registered by the plugin and uses its own server even if a legacy `pr` server is configured.
+
+In the other clients, use the installed `pr-review` skill with a GitHub PR URL or name the repositories whose open queue you want to see.
 <!-- redoc:end:quick-start -->
 
 <!-- redoc:start:installation -->

@@ -51,30 +51,12 @@ interface ParsedPRUrl {
  * - https://github.com/owner/repo/pull/123
  * - owner/repo#123
  */
-function parseGitHubPRUrl(input: string): ParsedPRUrl | null {
-  // Full URL pattern - supports URLs with trailing slashes or paths
-  const urlPattern = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:\/.*)?$/i;
-  const urlMatch = input.match(urlPattern);
-  if (urlMatch) {
-    return {
-      owner: urlMatch[1],
-      repo: urlMatch[2],
-      pr: parseInt(urlMatch[3], 10)
-    };
-  }
-
-  // Short format: owner/repo#123
-  const shortPattern = /^([^/]+)\/([^/#]+)#(\d+)$/;
-  const shortMatch = input.match(shortPattern);
-  if (shortMatch) {
-    return {
-      owner: shortMatch[1],
-      repo: shortMatch[2],
-      pr: parseInt(shortMatch[3], 10)
-    };
-  }
-
-  return null;
+export function parseGitHubPRUrl(input: string): ParsedPRUrl | null {
+  const match = /^https:\/\/github\.com\/([a-z0-9-]+)\/([a-z0-9_.-]+)\/pull\/(\d+)(?:[/?#][^\s]*)?$/i.exec(input)
+    ?? /^([a-z0-9-]+)\/([a-z0-9_.-]+)#(\d+)$/i.exec(input);
+  if (!match) return null;
+  const pr = Number(match[3]);
+  return Number.isSafeInteger(pr) && pr > 0 ? { owner: match[1], repo: match[2], pr } : null;
 }
 
 /**
@@ -500,47 +482,36 @@ X Skipping MCP final validation in Step 7
 /**
  * Generate the review prompt with pre-fetched context
  */
+export const REVIEW_ROUTE_META = 'io.github.thebtf.pr-review/route';
+
+type ReviewRoute =
+  | { kind: 'review' | 'notice' }
+  | { kind: 'discover'; repository?: PromptContext['discoveryRepository'] };
+
 export async function generateReviewPrompt(
   args: ReviewPromptArgs,
   client: GitHubClient,
-  sessionCwd?: string
-): Promise<string> {
+  sessionCwd?: string,
+  delegation = true,
+): Promise<{ text: string; route: ReviewRoute }> {
   const context = await buildContext(args, client, sessionCwd);
-
-  // Branch protection: refuse if PR mismatch detected
   if (context.branchMismatch) {
-    return generateBranchMismatchPrompt(context);
+    return { text: generateBranchMismatchPrompt(context), route: { kind: 'notice' } };
   }
-
-  // Need to infer repo from git
   if (context.inferRepo) {
-    return generateInferRepoPrompt(context);
+    return { text: generateInferRepoPrompt(context), route: { kind: 'review' } };
   }
-
-  return context.target ? generateSinglePRPrompt(context, context.target) : generateDiscoveryPrompt(context.discoveryRepository);
+  if (context.target) {
+    return { text: generateSinglePRPrompt(context, context.target, delegation), route: { kind: 'review' } };
+  }
+  return {
+    text: generateDiscoveryPrompt(context.discoveryRepository),
+    route: { kind: 'discover', repository: context.discoveryRepository },
+  };
 }
 
-/**
- * Generate the background review prompt — fire-and-forget with self-managed TaskList.
- * Same context building as pr:review, but no delegation wrapper.
- */
-export async function generateBackgroundReviewPrompt(
-  args: ReviewPromptArgs,
-  client: GitHubClient,
-  sessionCwd?: string
-): Promise<string> {
-  const context = await buildContext(args, client, sessionCwd);
-
-  // Same edge cases as pr:review
-  if (context.branchMismatch) {
-    return generateBranchMismatchPrompt(context);
-  }
-
-  if (context.inferRepo) {
-    return generateInferRepoPrompt(context);
-  }
-
-  return context.target ? generateSinglePRPrompt(context, context.target, false) : generateDiscoveryPrompt(context.discoveryRepository);
+export async function generateBackgroundReviewPrompt(args: ReviewPromptArgs, client: GitHubClient, sessionCwd?: string) {
+  return generateReviewPrompt(args, client, sessionCwd, false);
 }
 
 /**
@@ -609,7 +580,8 @@ async function buildContext(
   }
 
   const { owner, repo } = normalized as { owner: string; repo: string };
-  const sameRepo = !!detectedRepo && detectedRepo.owner === owner && detectedRepo.repo === repo;
+  const sameRepo = detectedRepo?.owner.toLowerCase() === owner.toLowerCase()
+    && detectedRepo.repo.toLowerCase() === repo.toLowerCase();
 
   // --- Branch protection (runs BEFORE explicit PR processing) ---
   const branch = detectCurrentBranch(sessionCwd);

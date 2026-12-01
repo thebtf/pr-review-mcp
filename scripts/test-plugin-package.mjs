@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { copyFile, mkdir, mkdtemp, readFile, rm, rmdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -92,17 +93,18 @@ try {
   const home = join(temp, 'home');
   await mkdir(home);
   const client = new Client({ name: 'pr-review-packaged-plugin-check', version: '1' });
+  const transportEnv = {
+    HOME: home, USERPROFILE: home, TEMP: home, TMP: home, TMPDIR: home,
+    npm_config_registry: registryUrl,
+    npm_config_cache: join(temp, 'npm-cache'),
+    npm_config_audit: 'false',
+    GITHUB_PERSONAL_ACCESS_TOKEN: 'offline-test-placeholder',
+  };
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: codexServer.args,
     cwd: join(checkout, codexServer.cwd),
-    env: {
-      HOME: home, USERPROFILE: home, TEMP: home, TMP: home, TMPDIR: home,
-      npm_config_registry: registryUrl,
-      npm_config_cache: join(temp, 'npm-cache'),
-      npm_config_audit: 'false',
-      GITHUB_PERSONAL_ACCESS_TOKEN: 'offline-test-placeholder'
-    },
+    env: transportEnv,
   });
   try {
     await client.connect(transport, { timeout: 5000 });
@@ -116,7 +118,70 @@ try {
   } finally {
     await client.close();
   }
-  console.log(`Packaged ${pkg.name}@${pkg.version}: native manifest launcher and read-only MCP call passed.`);
+  const [extension] = pkg.omp.extensions;
+  const { default: loadExtension } = await import(new URL(extension, pathToFileURL(join(bundle, 'package.json'))).href);
+  const git = (cwd, ...args) => execFileSync('git', args, { ...options, cwd });
+  const project = join(temp, 'current repository');
+  await mkdir(project);
+  git(project, 'init', '-b', 'main');
+  git(project, 'remote', 'add', 'origin', 'https://github.com/fixture/red-without-discussion.git');
+  const fixture = new URL('./mcp-fixtures/github.mjs', import.meta.url).href;
+  const run = promisify(execFile);
+  let command;
+  const displays = [];
+  const prompts = [];
+  loadExtension({
+    registerCommand(name, value) { assert.equal(name, 'pr'); command = value; },
+    sendMessage(message) { displays.push(message); },
+    sendUserMessage(text) { prompts.push(text); },
+    getAllTools() {
+      return [
+        { mcpServerName: 'pr', mcpToolName: 'pr_get', name: 'legacy_pr_get' },
+        { mcpServerName: 'pr-review-mcp:pr', mcpToolName: 'pr_get', name: 'installed_pr_get' },
+        { mcpServerName: 'pr-review-mcp:pr', mcpToolName: 'pr_summary', name: 'installed_pr_summary' },
+      ];
+    },
+    async exec(_, args, { cwd, timeout }) {
+      const { stdout } = await run(process.execPath, [checkoutLauncher, ...args.slice(1)], {
+        ...options, cwd, timeout, env: { ...process.env, ...transportEnv, NODE_OPTIONS: `--import=${fixture}` },
+      });
+      return { stdout, code: 0 };
+    },
+  });
+  async function display(args, ...patterns) {
+    const priorPrompts = prompts.length;
+    await command.handler(args, { cwd: project });
+    assert.equal(prompts.length, priorPrompts, `/${commandName(args)} started a model turn`);
+    const result = displays.pop();
+    assert.equal(result?.excludeFromContext, true);
+    for (const pattern of patterns) assert.match(result.content, pattern);
+  }
+  function commandName(args) { return args ? `pr ${args}` : 'pr'; }
+
+  await display('', /Open PRs in fixture\/red-without-discussion/, /#7 \[draft\]/);
+  for (const [repo, pattern] of [['parent', /No open PRs/], ['partial', /Queue incomplete[\s\S]*#11/], ['denied', /Queue unavailable/]]) {
+    git(project, 'remote', 'set-url', 'origin', `https://github.com/fixture/${repo}.git`);
+    await display('review', new RegExp(`fixture/${repo}`), pattern);
+  }
+  await display('review github.example/fixture/ci/pull/1', /Invalid \/pr arguments/);
+  await display('help', /\/pr status <target>/);
+  await display('status fixture/ci#1', /Review: 0 unresolved \/ 0 total/, /CI: success/, /build: success/);
+  await display('status https://github.com/fixture/ci/pull/5', /CI: incomplete/, /build: success/);
+  git(project, 'remote', 'set-url', 'origin', 'https://github.com/fixture/ci.git');
+  for (const args of ['review 1', 'review fixture/ci#1', 'review https://github.com/fixture/ci/pull/1', '1']) {
+    await command.handler(args, { cwd: project });
+    assert.match(prompts.pop() ?? '', /Target:\*\* fixture\/ci#1/);
+  }
+  git(project, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '--allow-empty', '-m', 'Fixture');
+  git(project, 'switch', '-c', 'feature');
+  await display('review Fixture/CI#2', /Branch Protection: PR Mismatch/, /Cannot process \*\*PR #2\*\*/);
+  await command.handler('', { cwd: project });
+  const prompt = prompts.pop() ?? '';
+  assert.match(prompt, /Target:\*\* fixture\/ci#1 \(auto-detected from branch `feature`\)/);
+  assert.match(prompt, /select:installed_pr_get/);
+  assert.doesNotMatch(prompt, /legacy_pr_get/);
+  assert.equal(displays.length, 0);
+  console.log(`Packaged ${pkg.name}@${pkg.version}: native manifest launcher, read-only MCP, and /pr routes passed.`);
 } finally {
   if (registry?.listening) await new Promise(resolve => registry.close(resolve));
   await rm(temp, { recursive: true, force: true });
