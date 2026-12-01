@@ -205,31 +205,35 @@ async function fetchCheckStatus(
 
   result.headSha = headSha;
   const params = { owner, repo, ref: headSha, per_page: 100 };
-  const [statuses, runs] = await Promise.allSettled([
-    ok.paginate(ok.repos.listCommitStatusesForRef, params),
-    ok.paginate(ok.checks.listForRef, { ...params, filter: 'latest' }),
+  const runs: CheckInfo[] = [];
+  const [statusesRead, runsRead] = await Promise.allSettled([
+    (async () => {
+      const contexts = new Set<string>();
+      for await (const { data } of ok.paginate.iterator(ok.repos.listCommitStatusesForRef, params)) {
+        for (const status of data) {
+          if (contexts.has(status.context)) continue;
+          contexts.add(status.context); // GitHub returns newest statuses first.
+          result.checks.push({
+            source: 'commit_status', context: status.context,
+            state: commitStatusState(status.state), description: status.description,
+          });
+        }
+      }
+    })(),
+    (async () => {
+      for await (const { data } of ok.paginate.iterator(ok.checks.listForRef, { ...params, filter: 'latest' })) {
+        for (const run of data) {
+          runs.push({
+            source: 'check_run', context: run.name,
+            state: checkRunState(run.status, run.conclusion), description: run.output.title,
+          });
+        }
+      }
+    })(),
   ]);
-  if (statuses.status === 'fulfilled') {
-    result.sources.commitStatuses = 'available';
-    const contexts = new Set<string>();
-    for (const status of statuses.value) {
-      if (contexts.has(status.context)) continue;
-      contexts.add(status.context); // GitHub returns newest statuses first.
-      result.checks.push({
-        source: 'commit_status', context: status.context,
-        state: commitStatusState(status.state), description: status.description,
-      });
-    }
-  }
-  if (runs.status === 'fulfilled') {
-    result.sources.checkRuns = 'available';
-    for (const run of runs.value) {
-      result.checks.push({
-        source: 'check_run', context: run.name,
-        state: checkRunState(run.status, run.conclusion), description: run.output.title,
-      });
-    }
-  }
+  if (statusesRead.status === 'fulfilled') result.sources.commitStatuses = 'available';
+  if (runsRead.status === 'fulfilled') result.sources.checkRuns = 'available';
+  for (const run of runs) result.checks.push(run);
   for (const check of result.checks) {
     switch (check.state) {
       case 'success': result.passed++; break;
@@ -243,7 +247,7 @@ async function fetchCheckStatus(
   result.total = result.checks.length;
   if (result.failed > 0) result.state = 'failure';
   else if (result.pending > 0) result.state = 'pending';
-  else if (result.total > 0 && statuses.status === 'fulfilled' && runs.status === 'fulfilled') result.state = 'success';
+  else if (result.total > 0 && statusesRead.status === 'fulfilled' && runsRead.status === 'fulfilled') result.state = 'success';
   return result;
 }
 
