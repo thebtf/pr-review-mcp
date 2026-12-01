@@ -5,6 +5,7 @@
  * Enables review cycle automation without stateful monitoring.
  */
 
+import type { Octokit } from '@octokit/rest';
 import { z } from 'zod';
 import { getOctokit } from '../github/octokit.js';
 import { GitHubClient } from '../github/client.js';
@@ -61,8 +62,9 @@ export interface CommitInfo {
 }
 
 export interface CheckInfo {
+  source: 'commit_status' | 'check_run';
   context: string;
-  state: 'success' | 'failure' | 'pending' | 'error';
+  state: 'success' | 'failure' | 'pending' | 'error' | 'skipped' | 'neutral';
   description: string | null;
 }
 
@@ -90,11 +92,15 @@ export interface PollOutput {
     resolvedThreads: string[];
     newCommits: CommitInfo[];
     checkStatus: {
+      headSha: string | null;
+      sources: { commitStatuses: 'available' | 'unavailable'; checkRuns: 'available' | 'unavailable' };
       state: 'success' | 'failure' | 'pending' | null;
       total: number;
       passed: number;
       failed: number;
       pending: number;
+      skipped: number;
+      neutral: number;
       checks: CheckInfo[];
     } | null;
     agentsStatus: PollAgentsStatus | null;
@@ -113,7 +119,7 @@ async function fetchCommitsSince(
   repo: string,
   pr: number,
   since: string | null,
-  octokit?: import('@octokit/rest').Octokit
+  octokit?: Octokit
 ): Promise<CommitInfo[]> {
   try {
     const ok = octokit ?? getOctokit();
@@ -145,51 +151,100 @@ async function fetchCommitsSince(
   }
 }
 
-/**
- * Fetch check status for PR head
- */
+function checkRunState(status: string, conclusion: string | null): CheckInfo['state'] {
+  if (status !== 'completed') return 'pending';
+  switch (conclusion) {
+    case 'success':
+    case 'skipped':
+    case 'neutral':
+      return conclusion;
+    default:
+      return 'failure';
+  }
+}
+
+function commitStatusState(state: string): CheckInfo['state'] {
+  switch (state) {
+    case 'success':
+    case 'pending':
+    case 'failure':
+      return state;
+    default:
+      return 'error';
+  }
+}
+
 async function fetchCheckStatus(
   owner: string,
   repo: string,
   pr: number,
-  octokit?: import('@octokit/rest').Octokit
-): Promise<PollOutput['updates']['checkStatus']> {
+  octokit?: Octokit
+): Promise<NonNullable<PollOutput['updates']['checkStatus']>> {
+  const result: NonNullable<PollOutput['updates']['checkStatus']> = {
+    headSha: null,
+    sources: { commitStatuses: 'unavailable', checkRuns: 'unavailable' },
+    state: null,
+    total: 0,
+    passed: 0,
+    failed: 0,
+    pending: 0,
+    skipped: 0,
+    neutral: 0,
+    checks: [],
+  };
+
+  let ok: Octokit;
+  let headSha: string;
   try {
-    const ok = octokit ?? getOctokit();
-
-    // Get PR head SHA
-    const { data: prData } = await ok.pulls.get({
-      owner,
-      repo,
-      pull_number: pr
-    });
-
-    const headSha = prData.head.sha;
-
-    // Get combined status
-    const { data: status } = await ok.repos.getCombinedStatusForRef({
-      owner,
-      repo,
-      ref: headSha
-    });
-
-    const checks: CheckInfo[] = status.statuses.map(s => ({
-      context: s.context,
-      state: s.state as CheckInfo['state'],
-      description: s.description
-    }));
-
-    return {
-      state: status.state as 'success' | 'failure' | 'pending' | null,
-      total: status.total_count,
-      passed: checks.filter(c => c.state === 'success').length,
-      failed: checks.filter(c => c.state === 'failure' || c.state === 'error').length,
-      pending: checks.filter(c => c.state === 'pending').length,
-      checks
-    };
+    ok = octokit ?? getOctokit();
+    const { data } = await ok.pulls.get({ owner, repo, pull_number: pr });
+    headSha = data.head.sha;
   } catch {
-    return null;
+    return result;
   }
+
+  result.headSha = headSha;
+  const params = { owner, repo, ref: headSha, per_page: 100 };
+  const [statuses, runs] = await Promise.allSettled([
+    ok.paginate(ok.repos.listCommitStatusesForRef, params),
+    ok.paginate(ok.checks.listForRef, { ...params, filter: 'latest' }),
+  ]);
+  if (statuses.status === 'fulfilled') {
+    result.sources.commitStatuses = 'available';
+    const contexts = new Set<string>();
+    for (const status of statuses.value) {
+      if (contexts.has(status.context)) continue;
+      contexts.add(status.context); // GitHub returns newest statuses first.
+      result.checks.push({
+        source: 'commit_status', context: status.context,
+        state: commitStatusState(status.state), description: status.description,
+      });
+    }
+  }
+  if (runs.status === 'fulfilled') {
+    result.sources.checkRuns = 'available';
+    for (const run of runs.value) {
+      result.checks.push({
+        source: 'check_run', context: run.name,
+        state: checkRunState(run.status, run.conclusion), description: run.output.title,
+      });
+    }
+  }
+  for (const check of result.checks) {
+    switch (check.state) {
+      case 'success': result.passed++; break;
+      case 'failure':
+      case 'error': result.failed++; break;
+      case 'pending': result.pending++; break;
+      case 'skipped': result.skipped++; break;
+      case 'neutral': result.neutral++; break;
+    }
+  }
+  result.total = result.checks.length;
+  if (result.failed > 0) result.state = 'failure';
+  else if (result.pending > 0) result.state = 'pending';
+  else if (result.total > 0 && statuses.status === 'fulfilled' && runs.status === 'fulfilled') result.state = 'success';
+  return result;
 }
 
 /**
@@ -221,7 +276,7 @@ async function fetchResolvedThreadIds(
 export async function prPollUpdates(
   input: PollInput,
   client: GitHubClient,
-  sessionOctokit?: import('@octokit/rest').Octokit,
+  sessionOctokit?: Octokit,
 ): Promise<PollOutput> {
   const validated = PollInputSchema.parse(input);
   const { owner, repo, pr, since, include, compact } = validated;
@@ -341,19 +396,19 @@ export async function prPollUpdates(
   const pollElapsedMs = Date.now() - sinceTs;
   const classifiedAgentsStatus: PollAgentsStatus | null = agentsStatus
     ? {
-        allAgentsReady: agentsStatus.allAgentsReady,
-        agents: agentsStatus.agents.map((a: AgentStatus): PollAgentStatus => {
-          if (a.ready) return a;
-          const fields = classifyWaitState(
-            a.agentId,
-            pollElapsedMs,
-            false, // poll has no per-agent timeout tracking; timed_out is handled by await-reviews
-            a.lastComment,
-            undefined,
-          );
-          return { ...a, ...fields };
-        }),
-      }
+      allAgentsReady: agentsStatus.allAgentsReady,
+      agents: agentsStatus.agents.map((a: AgentStatus): PollAgentStatus => {
+        if (a.ready) return a;
+        const fields = classifyWaitState(
+          a.agentId,
+          pollElapsedMs,
+          false, // poll has no per-agent timeout tracking; timed_out is handled by await-reviews
+          a.lastComment,
+          undefined,
+        );
+        return { ...a, ...fields };
+      }),
+    }
     : null;
 
   // Determine if there are updates including agent activity
