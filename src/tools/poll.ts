@@ -211,8 +211,9 @@ async function fetchCheckStatus(
       const contexts = new Set<string>();
       for await (const { data } of ok.paginate.iterator(ok.repos.listCommitStatusesForRef, params)) {
         for (const status of data) {
-          if (contexts.has(status.context)) continue;
-          contexts.add(status.context); // GitHub returns newest statuses first.
+          const contextKey = status.context.toLowerCase();
+          if (contexts.has(contextKey)) continue;
+          contexts.add(contextKey); // GitHub returns newest statuses first.
           result.checks.push({
             source: 'commit_status', context: status.context,
             state: commitStatusState(status.state), description: status.description,

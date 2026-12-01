@@ -32,7 +32,7 @@ export function checkStatusResponse(url, method) {
   next.searchParams.set('page', '2');
   const link = { headers: { link: `<${next}>; rel="next"` } };
   if (collection === 'statuses') {
-    if (sha === 'mixed') return secondPage ? json([status('build', 'failure')]) : json([status('build', 'success')], link);
+    if (sha === 'mixed') return secondPage ? json([status('Build', 'failure')]) : json([status('build', 'success')], link);
     if (sha === 'both-unavailable' || sha === 'partial-success') return unreadable();
     if (['only-runs', 'old', 'new', 'partial-failure'].includes(sha)) return json([]);
     return;
