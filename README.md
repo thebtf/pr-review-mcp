@@ -129,7 +129,7 @@ graph TD
 | `pr_list` | Enumerate review comments with filters for resolution state, file, source, and severity. |
 | `pr_get` | Fetch full detail for a single review thread, including the original body and extracted prompt data. |
 | `pr_changes` | Return incremental review updates since a cursor for lightweight refresh workflows. |
-| `pr_poll_updates` | Poll for comments, commits, and agent status changes when you need a non-blocking refresh loop. |
+| `pr_poll_updates` | Poll for comments, commits, CI checks, and agent status without blocking. With `include: ["status"]`, `updates.checkStatus` identifies the current head SHA and reports both Check Runs and commit statuses. |
 | `pr_await_reviews` | Block server-side until selected review agents post updates or a timeout is reached. |
 
 ### Action
@@ -153,6 +153,8 @@ graph TD
 | `pr_reset_coordination` | Clear the active coordination run after explicit confirmation. |
 | `pr_progress_update` | Publish orchestrator phase transitions for background workflows. |
 | `pr_progress_check` | Read orchestrator phase history and coordination progress in one call. |
+
+`checkStatus.sources` reports whether each CI source was read successfully. `state: null` with both sources available and `total: 0` means no checks; an unavailable source means incomplete data. `skipped` and `neutral` are terminal and counted separately. A known failure stays visible even when another source is unavailable.
 <!-- redoc:end:tools -->
 
 <!-- redoc:start:prompts -->
